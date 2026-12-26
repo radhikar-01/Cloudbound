@@ -14,6 +14,6 @@ The agent also self-generated the color palette, though I did indicate that I wa
 The agent chose the "creatures" on its own, though I had given examples like bird, angel, and pegasus.
 The "ending" sequence with the phoenix came from my own imagination, and was part of my prompt.
 I asked the agent for a game where part of the charm was identifying where the creatures may be hidden amongst the clouds. Somewhere along the way, something was lost, and the creatures are always hidden behind the same cloud. This was a miss!
-I also asked the agent to make a star cursor that could be dragged around. The assumption was that the start would interact with the clouds to have them disappear, but instead the code is written such that the star serves no purpose, and the clouds are interacted with via cursor. This was another miss!
+I also asked the agent to make a star cursor that could be dragged around. The assumption was that the star would interact with the clouds to have them disappear, but instead the code is written such that the star serves no purpose, and the clouds are interacted with via cursor. This was another miss!
 
 Of course, these misses may have been caught had I used a better prompt, or gone through literally any iteration. I chose not to because I was curious what could happen out-of-the-box. Overall, I was impressed with the results!
