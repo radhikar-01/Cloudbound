@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cloudbound — A Little Sky Adventure</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center;
+    background: #f6e9e8; font-family: Georgia, serif; color: #594b68;
+  }
+  .game { width: min(960px, 96vw); text-align: center; }
+  h1 { margin: 10px 0 4px; font-weight: normal; letter-spacing: .08em; }
+  .hint { margin: 0 0 12px; font: 14px/1.5 system-ui, sans-serif; color: #786c83; }
+  .frame {
+    position: relative; overflow: hidden; border-radius: 18px;
+    box-shadow: 0 14px 40px #78627a30; background: #f7b9a9;
+  }
+  canvas { display: block; width: 100%; height: auto; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  .panel {
+    position: absolute; inset: 0; display: none; place-items: center;
+    padding: 20px; background: #453d5870; backdrop-filter: blur(5px);
+  }
+  .panel.show { display: grid; }
+  .card {
+    width: min(440px, 94%); padding: 24px; border-radius: 18px;
+    background: #fff9f0; box-shadow: 0 8px 30px #33283b40;
+  }
+  .creature { font-size: 52px; margin-bottom: 8px; }
+  .card h2 { margin: 0 0 10px; font-weight: normal; }
+  .card p { font: 15px/1.55 system-ui, sans-serif; }
+  input {
+    width: 100%; padding: 12px; border: 1px solid #cdbdca; border-radius: 9px;
+    font: 16px system-ui, sans-serif; margin: 8px 0;
+  }
+  button {
+    border: 0; border-radius: 999px; padding: 10px 20px; margin: 5px;
+    background: #927d9e; color: white; font: 14px system-ui, sans-serif; cursor: pointer;
+  }
+  button:hover { background: #786482; }
+  .feedback { min-height: 22px; color: #9b6374; }
+  .bottom { display:flex; justify-content:space-between; align-items:center; padding:9px 4px; font:13px system-ui,sans-serif; color:#786c83; }
+</style>
+</head>
+<body>
+<main class="game">
+  <h1>Cloudbound</h1>
+  <p class="hint">A little adventure through the sky · Drag your star, and click the clouds.</p>
+  <div class="frame">
+    <canvas id="sky" width="900" height="540" aria-label="A pastel sky filled with clouds"></canvas>
+    <div class="panel" id="panel">
+      <div class="card">
+        <div class="creature" id="creature">🐦</div>
+        <h2 id="creatureName">A little visitor</h2>
+        <p id="riddle"></p>
+        <input id="answer" placeholder="Your answer…" autocomplete="off">
+        <div class="feedback" id="feedback"></div>
+        <button id="submit">Answer</button>
+        <button id="close">Keep exploring</button>
+      </div>
+    </div>
+  </div>
+  <div class="bottom"><span id="progress">The sky is waiting…</span><button id="reset">Start over</button></div>
+</main>
+<script>
+(() => {
+  const canvas = document.getElementById('sky'), ctx = canvas.getContext('2d');
+  const panel = document.getElementById('panel'), answer = document.getElementById('answer');
+  const stages = [
+    {name:'A robin', emoji:'🐦', riddle:'I have hands but cannot clap. I have a face but cannot smile. What am I?', answers:['clock','a clock']},
+    {name:'A fairy', emoji:'🧚', riddle:'The more you take away from me, the bigger I become. What am I?', answers:['hole','a hole']},
+    {name:'A pegasus', emoji:'🪽', riddle:'I float across the sky, sometimes white and sometimes grey. I may bring rain, but I am not the rain. What am I?', answers:['cloud','a cloud']},
+    {name:'An angel', emoji:'👼', riddle:'I am always ahead of you, but you can never see me. What am I?', answers:['future','the future']},
+    {name:'A celestial dragon', emoji:'🐉', riddle:'I have cities but no houses, forests but no trees, and rivers but no water. What am I?', answers:['map','a map']},
+    {name:'The phoenix', emoji:'🔥', riddle:'I rise each morning and set each evening. I give the world light and warmth. What am I?', answers:['sun','the sun']}
+  ];
+  let stage=0, revealed=false, night=false, clouds=[], star={x:110,y:390}, dragging=false, active=null;
+  const palettes=[
+    ['#f6b5ad','#f7c7b4','#f7d9bd'],['#eeb2b8','#f4c4c1','#f9dfc5'],
+    ['#b9c8e8','#d5c9e9','#f5d4d0'],['#9eadd6','#c6b8dc','#f3c8c5'],
+    ['#788ebd','#a9a9d1','#eab9bd'],['#f1a18d','#f4c1a5','#f9d7ac']
+  ];
+  function makeCloud(x,y,s=1){return {x,y,s,visible:true};}
+  function resetClouds(){
+    clouds=[
+      makeCloud(120,130,1.0),makeCloud(310,95,.8),makeCloud(520,145,1.1),
+      makeCloud(735,105,.9),makeCloud(440,310,1.2),makeCloud(760,365,.85),
+      makeCloud(180,350,.8),makeCloud(610,245,.7)
+    ];
+  }
+  function cloud(c){
+    const {x,y,s}=c; ctx.save();ctx.translate(x,y);ctx.scale(s,s);
+    ctx.fillStyle='#fff8f2';ctx.globalAlpha=.9;
+    ctx.beginPath();ctx.arc(-35,8,25,0,Math.PI*2);ctx.arc(-10,-7,34,0,Math.PI*2);
+    ctx.arc(23,4,27,0,Math.PI*2);ctx.arc(48,12,20,0,Math.PI*2);
+    ctx.fill();ctx.restore();
+  }
+  function draw(){
+    const g=ctx.createLinearGradient(0,0,0,540);
+    if(night){g.addColorStop(0,'#172747');g.addColorStop(1,'#4b527c');}
+    else {const p=palettes[Math.min(stage,5)];g.addColorStop(0,p[0]);g.addColorStop(.58,p[1]);g.addColorStop(1,p[2]);}
+    ctx.fillStyle=g;ctx.fillRect(0,0,900,540);
+    if(night){
+      for(let i=0;i<90;i++){const x=(i*137+31)%900,y=(i*71+19)%420;ctx.fillStyle='#fff7dc';ctx.globalAlpha=.45+(i%5)*.1;ctx.beginPath();ctx.arc(x,y,(i%3)+.7,0,Math.PI*2);ctx.fill();}
+      ctx.globalAlpha=1;ctx.fillStyle='#f8e8bd';ctx.beginPath();ctx.arc(720,125,52,0,Math.PI*2);ctx.fill();
+    } else {
+      const sy=stage===5?245:stage*18+155;
+      const sun=ctx.createRadialGradient(450,sy,8,450,sy,150);
+      sun.addColorStop(0,'#fff4d0aa');sun.addColorStop(1,'#fff4d000');
+      ctx.fillStyle=sun;ctx.fillRect(280,sy-150,340,300);
+      ctx.fillStyle='#fff0c4';ctx.beginPath();ctx.arc(450,sy,35,0,Math.PI*2);ctx.fill();
+    }
+    clouds.forEach(c=>{if(c.visible)cloud(c);});
+    if(!night && !revealed){
+      ctx.save();ctx.translate(star.x,star.y);ctx.fillStyle='#fff7d8';ctx.shadowColor='#fff';ctx.shadowBlur=16;
+      ctx.beginPath();for(let i=0;i<10;i++){let a=-Math.PI/2+i*Math.PI/5,r=i%2?8:19;ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r);}ctx.closePath();ctx.fill();ctx.restore();
+    }
+    if(revealed && !night){
+      ctx.font='76px serif';ctx.textAlign='center';ctx.fillText(stages[stage].emoji,450,285);
+      ctx.font='18px Georgia';ctx.fillStyle='#fffaf1';ctx.fillText(stages[stage].name,450,330);
+    }
+  }
+  function progress(){document.getElementById('progress').textContent=night?'Goodnight, little sky traveller.':`Cloudbound · Visitor ${stage+1} of ${stages.length}`;}
+  function openRiddle(){
+    active=stages[stage];document.getElementById('creature').textContent=active.emoji;
+    document.getElementById('creatureName').textContent=active.name;
+    document.getElementById('riddle').textContent=active.riddle;
+    document.getElementById('feedback').textContent='';
+    answer.value='';panel.classList.add('show');answer.focus();
+  }
+  function reveal(){
+    if(revealed||night)return;revealed=true;draw();openRiddle();
+  }
+  function check(){
+    if(!active)return;
+    const val=answer.value.trim().toLowerCase().replace(/[.!?]/g,'');
+    if(active.answers.includes(val)){
+      panel.classList.remove('show');active=null;stage++;
+      if(stage>=stages.length){night=true;revealed=false;draw();document.getElementById('creature').textContent='🌙';document.getElementById('creatureName').textContent='The sky can rest now';document.getElementById('riddle').textContent='The phoenix was the sun all along. “Thank you for helping me find my way to sleep,” it whispers. The sky settles into night. Sweet dreams.';panel.classList.add('show');document.getElementById('answer').style.display='none';document.getElementById('submit').style.display='none';document.getElementById('close').textContent='Lovely. Start again';}
+      else {revealed=false;resetClouds();draw();}
+      progress();
+    }else document.getElementById('feedback').textContent='Not quite. Have another think…';
+  }
+  function restart(){
+    stage=0;revealed=false;night=false;active=null;answer.style.display='';document.getElementById('submit').style.display='';
+    document.getElementById('close').textContent='Keep exploring';panel.classList.remove('show');
+    star={x:110,y:390};resetClouds();draw();progress();
+  }
+  function pos(e){const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*900/r.width,y:(e.clientY-r.top)*540/r.height};}
+  canvas.addEventListener('pointerdown',e=>{if(night||revealed)return;const p=pos(e);if(Math.hypot(p.x-star.x,p.y-star.y)<35){dragging=true;canvas.setPointerCapture(e.pointerId);}});
+  canvas.addEventListener('pointermove',e=>{if(dragging){const p=pos(e);star.x=p.x;star.y=p.y;draw();}});
+  canvas.addEventListener('pointerup',e=>{
+    if(dragging){dragging=false;return;}if(night||revealed)return;
+    const p=pos(e);
+    for(const c of clouds){if(c.visible&&Math.hypot((p.x-c.x)/c.s,(p.y-c.y)/c.s)<65){c.visible=false;draw();if(c===clouds[4])reveal();return;}}
+  });
+  document.getElementById('submit').addEventListener('click',check);
+  answer.addEventListener('keydown',e=>{if(e.key==='Enter')check();});
+  document.getElementById('close').addEventListener('click',()=>{if(night){restart();return;}panel.classList.remove('show');});
+  document.getElementById('reset').addEventListener('click',restart);
+  resetClouds();draw();progress();
+})();
+</script>
+</body>
+</html>
